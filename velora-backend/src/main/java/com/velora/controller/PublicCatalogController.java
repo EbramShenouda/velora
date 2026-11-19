@@ -82,5 +82,13 @@ public class PublicCatalogController {
                 "message", "Ordine registrato con successo presso VELORA Atelier Botanico."
         ));
     }
+
+    /**
+     * GET /api/health - Lightweight keep-alive endpoint (zero DB queries)
+     */
+    @GetMapping("/health")
+    public ResponseEntity<Map<String, String>> healthCheck() {
+        return ResponseEntity.ok(Map.of("status", "UP"));
+    }
 }
 
