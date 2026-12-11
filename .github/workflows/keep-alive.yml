@@ -4,7 +4,7 @@ on:
   schedule:
     # Ogni 13 minuti dalle 09:00 alle 19:59 UTC (10:00 - 21:00 ora italiana solare)
     # Ultimo ping alle 20:52 italiane -> server attivo fino alle 21:07
-    - cron: '*/13 9-19 * * *'
+    - cron: '*/12 9-20 * * *'
   workflow_dispatch:
 
 jobs:
@@ -15,7 +15,7 @@ jobs:
       - name: Wake up Render backend (zero DB load)
         run: |
           HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
-            --max-time 60 \
+            --max-time 90 \
             -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36" \
             "https://velora-jsf6.onrender.com/api/health")
           echo "Risposta server Render (/api/health): HTTP $HTTP_CODE"
