@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -121,10 +122,49 @@ public class AdminProductController {
     }
 
     /**
-     * PUT /api/admin/settings - Update top announcement bar & store settings
+     * Partial update DTO for StoreSettings so updating announcement or categories
+     * never overwrites unrelated shipping settings with defaults.
+     */
+    public static class StoreSettingsUpdateRequest {
+        private String brandName;
+        private String deliveryArea;
+        private Double freeShippingThreshold;
+        private Boolean freeShippingEnabled;
+        private Double standardDeliveryFee;
+        private Double standardShippingFee;
+        private StoreSettings.Announcement announcement;
+        private List<StoreSettings.CategoryItem> categories;
+
+        public String getBrandName() { return brandName; }
+        public void setBrandName(String brandName) { this.brandName = brandName; }
+
+        public String getDeliveryArea() { return deliveryArea; }
+        public void setDeliveryArea(String deliveryArea) { this.deliveryArea = deliveryArea; }
+
+        public Double getFreeShippingThreshold() { return freeShippingThreshold; }
+        public void setFreeShippingThreshold(Double freeShippingThreshold) { this.freeShippingThreshold = freeShippingThreshold; }
+
+        public Boolean getFreeShippingEnabled() { return freeShippingEnabled; }
+        public void setFreeShippingEnabled(Boolean freeShippingEnabled) { this.freeShippingEnabled = freeShippingEnabled; }
+
+        public Double getStandardDeliveryFee() { return standardDeliveryFee; }
+        public void setStandardDeliveryFee(Double standardDeliveryFee) { this.standardDeliveryFee = standardDeliveryFee; }
+
+        public Double getStandardShippingFee() { return standardShippingFee; }
+        public void setStandardShippingFee(Double standardShippingFee) { this.standardShippingFee = standardShippingFee; }
+
+        public StoreSettings.Announcement getAnnouncement() { return announcement; }
+        public void setAnnouncement(StoreSettings.Announcement announcement) { this.announcement = announcement; }
+
+        public List<StoreSettings.CategoryItem> getCategories() { return categories; }
+        public void setCategories(List<StoreSettings.CategoryItem> categories) { this.categories = categories; }
+    }
+
+    /**
+     * PUT /api/admin/settings - Update top announcement bar, categories & store settings
      */
     @PutMapping("/settings")
-    public ResponseEntity<StoreSettings> updateSettings(@RequestBody StoreSettings updates) {
+    public ResponseEntity<StoreSettings> updateSettings(@RequestBody StoreSettingsUpdateRequest updates) {
         StoreSettings current = settingsRepository.findById("store_config")
                 .orElseGet(StoreSettings::new);
 
@@ -134,15 +174,31 @@ public class AdminProductController {
         if (updates.getBrandName() != null) {
             current.setBrandName(updates.getBrandName());
         }
-        if (updates.getFreeShippingThreshold() > 0) {
+        if (updates.getFreeShippingThreshold() != null && updates.getFreeShippingThreshold() > 0) {
             current.setFreeShippingThreshold(updates.getFreeShippingThreshold());
         }
-        current.setFreeShippingEnabled(updates.isFreeShippingEnabled());
-        if (updates.getStandardDeliveryFee() >= 0) {
-            current.setStandardDeliveryFee(updates.getStandardDeliveryFee());
+        if (updates.getFreeShippingEnabled() != null) {
+            current.setFreeShippingEnabled(updates.getFreeShippingEnabled());
+        }
+        Double fee = updates.getStandardDeliveryFee() != null
+                ? updates.getStandardDeliveryFee()
+                : updates.getStandardShippingFee();
+        if (fee != null && fee >= 0) {
+            current.setStandardDeliveryFee(fee);
         }
         if (updates.getDeliveryArea() != null) {
             current.setDeliveryArea(updates.getDeliveryArea());
+        }
+        if (updates.getCategories() != null) {
+            List<StoreSettings.CategoryItem> sanitized = new ArrayList<>();
+            for (StoreSettings.CategoryItem item : updates.getCategories()) {
+                if (item != null
+                        && item.getId() != null && !item.getId().isBlank()
+                        && item.getLabel() != null && !item.getLabel().isBlank()) {
+                    sanitized.add(new StoreSettings.CategoryItem(item.getId().trim(), item.getLabel().trim()));
+                }
+            }
+            current.setCategories(sanitized);
         }
         current.setUpdatedAt(Instant.now());
 

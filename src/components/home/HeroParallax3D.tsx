@@ -2,13 +2,15 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { useCatalog } from '../../context/CatalogContext';
 import { useCart } from '../../context/CartContext';
 import { siteConfig } from '../../config/siteConfig';
+import { getBannerTheme } from '../../config/bannerThemes';
 import { Flame, Sparkles, ArrowRight, ShoppingBag } from 'lucide-react';
 import { Product } from '../../types/catalog';
 
 export const HeroParallax3D: React.FC = () => {
-  const { products, activePromo } = useCatalog();
+  const { allProducts: products, activePromo, announcement } = useCatalog();
   const { addToCart } = useCart();
   const [scrollY, setScrollY] = useState(0);
+  const theme = getBannerTheme(announcement.specialEvent, announcement.active);
 
   useEffect(() => {
     const onScroll = () => {
@@ -112,6 +114,12 @@ export const HeroParallax3D: React.FC = () => {
       className="relative z-10 hero-parallax-stage min-h-[145vh] sm:min-h-[160vh] pt-8 sm:pt-12 pb-24 overflow-hidden"
       style={{ perspective: '1500px', transformStyle: 'preserve-3d' }}
     >
+      {/* Dynamic Seasonal / Banner Top Ambient Glow */}
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[75vh] bg-gradient-to-b ${theme.heroGlow} transition-colors duration-700`}
+      />
+
       {/* Editorial Hero Header */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 relative z-20 pointer-events-none">
         
@@ -125,14 +133,16 @@ export const HeroParallax3D: React.FC = () => {
           </div>
         )}
 
-        <div className="max-w-3xl bg-cream/80 backdrop-blur-xl p-6 sm:p-10 rounded-[2.5rem] border border-white/90 shadow-2xl pointer-events-auto">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-botanical-950 text-petal text-xs font-semibold mb-5">
-            <span className="w-2 h-2 rounded-full bg-pink-400 animate-ping" />
-            <span>Atelier Botanico • Fiori freschi d'autore con consegna espressa a Roma</span>
+        <div className={`max-w-3xl backdrop-blur-xl p-6 sm:p-10 rounded-[2.5rem] border shadow-2xl pointer-events-auto transition-colors duration-500 ${theme.heroCard}`}>
+          <div className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold mb-5 transition-colors duration-500 ${theme.heroPill}`}>
+            <span className={`w-2 h-2 rounded-full animate-ping ${theme.heroPillDot}`} />
+            <span>
+              {theme.heroSeasonalTag || 'Atelier Botanico • Fiori freschi d\'autore con consegna espressa a Roma'}
+            </span>
           </div>
 
           <h1 className="font-serif text-4xl sm:text-6xl lg:text-7xl leading-[1.0] text-botanical-950 font-semibold tracking-tight">
-            L'arte dei fiori che <span className="italic font-normal text-clay">prende vita</span>.
+            L'arte dei fiori che <span className={`italic font-normal transition-colors duration-500 ${theme.heroAccentText}`}>prende vita</span>.
           </h1>
 
           <p className="mt-5 text-stone-700 text-sm sm:text-base lg:text-lg leading-relaxed">
@@ -142,7 +152,7 @@ export const HeroParallax3D: React.FC = () => {
           <div className="mt-8 flex flex-wrap items-center gap-3.5">
             <button
               onClick={() => scrollTo('catalogo-3d')}
-              className="px-7 py-4 bg-botanical-950 hover:bg-clay text-white rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider transition-all shadow-xl hover:scale-105 flex items-center gap-2"
+              className={`px-7 py-4 rounded-full text-xs sm:text-sm font-bold uppercase tracking-wider transition-all shadow-xl hover:scale-105 flex items-center gap-2 ${theme.heroPrimaryBtn}`}
             >
               <span>Esplora le Creazioni</span>
               <ArrowRight className="w-4 h-4" />

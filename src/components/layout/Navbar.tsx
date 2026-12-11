@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BrandLogo } from './BrandLogo';
 import { siteConfig } from '../../config/siteConfig';
+import { getBannerTheme } from '../../config/bannerThemes';
 import { useCart } from '../../context/CartContext';
 import { useCatalog } from '../../context/CatalogContext';
 import { ShoppingBag, MapPin, Menu, X, Lock, Navigation } from 'lucide-react';
@@ -15,6 +16,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateToAdmin }) => {
   const { announcement } = useCatalog();
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const theme = getBannerTheme(announcement.specialEvent, announcement.active);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -36,21 +38,21 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateToAdmin }) => {
     <>
       {/* 1. TOP ANNOUNCEMENT BAR (Configured Dynamically from Admin) */}
       {announcement.active && (
-        <div className="relative z-50 bg-botanical-950 text-stone-200 text-xs py-2 px-4 border-b border-white/10 select-none">
+        <div className={`relative z-50 text-xs py-2 px-4 select-none transition-colors duration-500 ${theme.announcementBar}`}>
           <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+              <span className={`w-2 h-2 rounded-full animate-ping ${theme.announcementDot}`} />
               <span className="text-[11px] sm:text-xs">
                 <strong>{announcement.badge}</strong> {announcement.message}
               </span>
             </div>
 
-            <div className="hidden md:flex items-center gap-4 text-[11px] text-stone-300">
+            <div className="hidden md:flex items-center gap-4 text-[11px] opacity-90">
               <span>{announcement.secondaryNotice}</span>
               <span>•</span>
               <button
                 onClick={() => scrollTo('bottega-mappa')}
-                className="text-petal underline hover:text-white font-semibold transition-colors flex items-center gap-1"
+                className={`underline font-semibold transition-colors flex items-center gap-1 ${theme.announcementLink}`}
               >
                 <span>Vieni in bottega →</span>
               </button>
@@ -61,10 +63,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateToAdmin }) => {
 
       {/* 2. STICKY GLASS HEADER */}
       <header
-        className={`sticky top-0 z-40 transition-all duration-300 ${
-          isScrolled
-            ? 'bg-cream/95 backdrop-blur-xl shadow-md border-b border-stone-300/80 py-1.5 sm:py-2'
-            : 'bg-cream/90 backdrop-blur-md border-b border-stone-300/50 py-2 sm:py-3'
+        className={`sticky top-0 z-40 transition-all duration-500 ${
+          isScrolled ? theme.navbarScrolledBg : theme.navbarBg
         }`}
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 relative flex items-center justify-between min-h-[64px] sm:min-h-[80px] md:min-h-[92px]">
@@ -152,7 +152,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onNavigateToAdmin }) => {
             {/* Shopping Cart Trigger Button */}
             <button
               onClick={() => setIsCartOpen(true)}
-              className="relative flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full bg-botanical-950 text-white hover:bg-clay transition-all shadow-lg active:scale-95 group"
+              className={`relative flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-full transition-all shadow-lg active:scale-95 group ${theme.navbarCartBtn}`}
               aria-label="Apri Carrello"
             >
               <ShoppingBag className="w-4 h-4 group-hover:scale-110 transition-transform" />

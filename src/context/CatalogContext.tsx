@@ -1,6 +1,6 @@
 /**
  * VELORA - CatalogContext
- * State management for Products, Filters, Promos, Dynamic Announcement Bar, and 3D Visual Mood.
+ * State management for Products, Dynamic Categories, Promos, Dynamic Announcement Bar, and 3D Visual Mood.
  * Connected exclusively to Spring Boot + MongoDB (${import.meta.env.VITE_API_URL}/api/...).
  * Zero localStorage fallback for catalog products.
  */
@@ -9,7 +9,9 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import {
   Product,
   PromoOffer,
+  Category,
   CategoryId,
+  DEFAULT_CATEGORIES,
   AnnouncementConfig,
   DeliverySettings,
   CustomerOrder,
@@ -27,6 +29,7 @@ import { siteConfig } from '../config/siteConfig';
 interface CatalogContextType {
   products: Product[];
   allProducts: Product[];
+  categories: Category[];
   isLoading: boolean;
   catalogError: string | null;
   activeCategory: CategoryId;
@@ -40,6 +43,7 @@ interface CatalogContextType {
   setIsSolemnMode: (mode: boolean) => void;
   filterByCategory: (cat: CategoryId) => void;
   getProductById: (id: string) => Product | undefined;
+  getCategoryLabel: (categoryId: string) => string;
   refreshCatalog: () => Promise<void>;
   refreshOrders: () => Promise<void>;
   // CRUD actions for Admin (persisted exclusively on MongoDB)
@@ -53,7 +57,11 @@ interface CatalogContextType {
     discountPrice?: number,
     discountPct?: number
   ) => Promise<void>;
-  updateAnnouncement: (config: Partial<AnnouncementConfig>) => void;
+  // Dynamic Category Management (persisted in MongoDB StoreSettings)
+  addCategory: (label: string) => Promise<Category>;
+  renameCategory: (id: string, newLabel: string) => Promise<void>;
+  deleteCategory: (id: string) => Promise<void>;
+  updateAnnouncement: (config: Partial<AnnouncementConfig>) => Promise<void>;
   updateDeliverySettings: (settings: Partial<DeliverySettings>) => Promise<void>;
   updateOrderStatus: (orderId: string, status: CustomerOrder['status']) => Promise<void>;
 }
@@ -68,9 +76,22 @@ const DEFAULT_ANNOUNCEMENT: AnnouncementConfig = {
   specialEvent: 'standard',
 };
 
+const RESERVED_CATEGORY_IDS = new Set(['all', 'promo']);
+
+function slugifyCategoryLabel(label: string): string {
+  const normalized = label
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return normalized || `cat-${Date.now()}`;
+}
+
 export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // Strictly empty until loaded from MongoDB backend — zero localStorage or mock products
   const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [promoOffers] = useState<PromoOffer[]>(PROMO_OFFERS);
   const [activeCategory, setActiveCategory] = useState<CategoryId>('all');
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -138,11 +159,14 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setProducts(prods);
 
       if (remoteSettings) {
+        if (remoteSettings.categories && Array.isArray(remoteSettings.categories) && remoteSettings.categories.length > 0) {
+          setCategories(remoteSettings.categories);
+        }
         if (remoteSettings.announcement) {
           setAnnouncement((prev) => ({ ...prev, ...remoteSettings.announcement }));
         }
         const remoteFee =
-          (remoteSettings as any).standardDeliveryFee ?? remoteSettings.standardShippingFee;
+          remoteSettings.standardDeliveryFee ?? remoteSettings.standardShippingFee;
         if (remoteFee !== undefined || remoteSettings.freeShippingThreshold !== undefined) {
           setDeliverySettings((prev) => ({
             ...prev,
@@ -171,6 +195,11 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
   const getProductById = (id: string) => {
     return products.find((p) => p.id === id);
+  };
+
+  const getCategoryLabel = (categoryId: string): string => {
+    const found = categories.find((c) => c.id === categoryId);
+    return found ? found.label : categoryId;
   };
 
   // CRUD Functions - Strictly persisted on MongoDB before updating state
@@ -257,16 +286,61 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
     }
   };
 
-  const updateAnnouncement = (config: Partial<AnnouncementConfig>) => {
-    const nextAnnouncement = {
+  // Dynamic Categories CRUD (persisted on MongoDB StoreSettings)
+  const addCategory = async (label: string): Promise<Category> => {
+    const cleanLabel = label.trim();
+    if (!cleanLabel) {
+      throw new Error('Inserisci un nome valido per la categoria.');
+    }
+
+    const baseId = slugifyCategoryLabel(cleanLabel);
+    let candidateId = RESERVED_CATEGORY_IDS.has(baseId) ? `cat-${baseId}` : baseId;
+    let suffix = 2;
+    while (categories.some((c) => c.id === candidateId) || RESERVED_CATEGORY_IDS.has(candidateId)) {
+      candidateId = `${baseId}-${suffix++}`;
+    }
+
+    const newCategory: Category = { id: candidateId, label: cleanLabel };
+    const nextCategories = [...categories, newCategory];
+    await CatalogApi.updateSettings({ categories: nextCategories });
+    setCategories(nextCategories);
+    return newCategory;
+  };
+
+  const renameCategory = async (id: string, newLabel: string): Promise<void> => {
+    const cleanLabel = newLabel.trim();
+    if (!cleanLabel) {
+      throw new Error('Il nome della categoria non può essere vuoto.');
+    }
+
+    const nextCategories = categories.map((c) =>
+      c.id === id ? { ...c, label: cleanLabel } : c
+    );
+    await CatalogApi.updateSettings({ categories: nextCategories });
+    setCategories(nextCategories);
+  };
+
+  const deleteCategory = async (id: string): Promise<void> => {
+    if (categories.length <= 1) {
+      throw new Error('Deve rimanere almeno una categoria nel catalogo.');
+    }
+
+    const nextCategories = categories.filter((c) => c.id !== id);
+    await CatalogApi.updateSettings({ categories: nextCategories });
+    setCategories(nextCategories);
+    if (activeCategory === id) {
+      setActiveCategory('all');
+    }
+  };
+
+  const updateAnnouncement = async (config: Partial<AnnouncementConfig>): Promise<void> => {
+    const nextAnnouncement: AnnouncementConfig = {
       ...announcement,
       ...config,
     };
-    setAnnouncement(nextAnnouncement);
 
-    CatalogApi.updateSettings({ announcement: nextAnnouncement } as any).catch((e) =>
-      console.warn('Could not sync announcement to backend:', e)
-    );
+    await CatalogApi.updateSettings({ announcement: nextAnnouncement });
+    setAnnouncement(nextAnnouncement);
   };
 
   const filteredProducts =
@@ -283,6 +357,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
       value={{
         products: filteredProducts,
         allProducts: products,
+        categories,
         isLoading,
         catalogError,
         activeCategory,
@@ -296,6 +371,7 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setIsSolemnMode,
         filterByCategory,
         getProductById,
+        getCategoryLabel,
         refreshCatalog,
         refreshOrders,
         addProduct,
@@ -303,6 +379,9 @@ export const CatalogProvider: React.FC<{ children: React.ReactNode }> = ({ child
         deleteProduct,
         toggleStock,
         toggleOffer,
+        addCategory,
+        renameCategory,
+        deleteCategory,
         updateAnnouncement,
         updateDeliverySettings,
         updateOrderStatus,

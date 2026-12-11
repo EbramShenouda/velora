@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Product } from '../../types/catalog';
+import { useCatalog } from '../../context/CatalogContext';
 import { ImageUploader } from './ImageUploader';
 import { X, Flame, Check, AlertCircle, Trash2, Sparkles, Tag, DollarSign, Package } from 'lucide-react';
 
@@ -18,8 +19,9 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
   onSave,
   onDelete,
 }) => {
+  const { categories } = useCatalog();
   const [name, setName] = useState('');
-  const [category, setCategory] = useState<'bouquet' | 'piante' | 'composizioni' | 'funebre'>('bouquet');
+  const [category, setCategory] = useState<string>(categories[0]?.id || 'bouquet');
   const [price, setPrice] = useState<number>(45);
   const [originalPrice, setOriginalPrice] = useState<number>(45);
   const [stockQuantity, setStockQuantity] = useState<number>(10);
@@ -53,7 +55,7 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
     } else {
       // Defaults for brand new product
       setName('');
-      setCategory('bouquet');
+      setCategory(categories[0]?.id || 'bouquet');
       setPrice(45);
       setOriginalPrice(45);
       setStockQuantity(12);
@@ -190,13 +192,17 @@ export const ProductFormModal: React.FC<ProductFormModalProps> = ({
                 </label>
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as any)}
+                  onChange={(e) => setCategory(e.target.value)}
                   className="w-full px-3.5 py-3 rounded-xl border border-stone-300 text-xs bg-cream focus:outline-none focus:ring-1 focus:ring-botanical-900"
                 >
-                  <option value="bouquet">Bouquet Freschi</option>
-                  <option value="piante">Piante & Vasi d'Arredo</option>
-                  <option value="composizioni">Composizioni & Hat-Box</option>
-                  <option value="funebre">Arte Funebre & Cordoglio</option>
+                  {categories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.label}
+                    </option>
+                  ))}
+                  {!categories.some((cat) => cat.id === category) && category && (
+                    <option value={category}>{category}</option>
+                  )}
                 </select>
               </div>
 

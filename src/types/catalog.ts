@@ -2,20 +2,27 @@
  * VELORA - TypeScript Domain Types & Entities (Clean Architecture)
  */
 
-export type CategoryId = 'all' | 'bouquet' | 'piante' | 'composizioni' | 'funebre' | 'promo';
+export type CategoryId = string;
 
 export interface Category {
-  id: CategoryId;
+  id: string;
   label: string;
   badge?: string;
   icon?: string;
 }
 
+export const DEFAULT_CATEGORIES: Category[] = [
+  { id: 'bouquet', label: 'Bouquet Freschi' },
+  { id: 'piante', label: 'Piante & Vasi' },
+  { id: 'composizioni', label: 'Composizioni' },
+  { id: 'funebre', label: 'Omaggi Funebri' },
+];
+
 export interface Product {
   id: string;
   name: string;
   slug: string;
-  category: 'bouquet' | 'piante' | 'composizioni' | 'funebre';
+  category: string;
   badge: string;
   price: number;
   originalPrice?: number;
@@ -75,6 +82,8 @@ export interface CartItem {
   funeralDetails?: FuneralConfig;
 }
 
+export type BannerEventType = NonNullable<AnnouncementConfig['specialEvent']>;
+
 export interface AnnouncementConfig {
   message: string;
   badge: string;
@@ -89,9 +98,11 @@ export interface StoreSettings {
   freeShippingThreshold: number;
   freeShippingEnabled: boolean;
   standardShippingFee: number;
+  standardDeliveryFee?: number;
   operatingHours: string;
   whatsappNumber: string;
   announcement: AnnouncementConfig;
+  categories?: Category[];
 }
 
 export interface DeliverySettings {

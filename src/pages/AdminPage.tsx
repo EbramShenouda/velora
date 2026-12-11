@@ -33,6 +33,9 @@ import {
   UserCheck,
   RefreshCw,
   Sparkles,
+  Tag,
+  Check,
+  X,
 } from 'lucide-react';
 
 interface AdminPageProps {
@@ -43,6 +46,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
   const { isAuthenticated, user, login, changeCredentials, logout, isLoading: authLoading } = useAuth();
   const {
     allProducts: products,
+    categories,
+    getCategoryLabel,
+    addCategory,
+    renameCategory,
+    deleteCategory,
     isLoading: catalogLoading,
     catalogError,
     refreshCatalog,
@@ -61,6 +69,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
 
   const [crudMessage, setCrudMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  // Category Management State
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [editingCategoryLabel, setEditingCategoryLabel] = useState('');
+  const [categoryNotice, setCategoryNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [isSavingCategory, setIsSavingCategory] = useState(false);
+
   // 1. Login Form State (Strictly EMPTY by default, zero precompiled credentials)
   const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
@@ -68,7 +83,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
   // 2. Admin Dashboard State & Active Tab
-  const [activeTab, setActiveTab] = useState<'catalog' | 'souls' | 'announcement' | 'logistics' | 'orders' | 'security'>('catalog');
+  const [activeTab, setActiveTab] = useState<'catalog' | 'categories' | 'souls' | 'announcement' | 'logistics' | 'orders' | 'security'>('catalog');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState<'all' | 'stock' | 'out_of_stock' | 'promo' | CategoryId>('all');
 
@@ -196,6 +211,90 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
         type: 'error',
         text: err?.message || 'Errore durante l’eliminazione dal database MongoDB.',
       });
+    }
+  };
+
+  // Category Management Handlers
+  const handleAddCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCategoryName.trim()) return;
+    setIsSavingCategory(true);
+    setCategoryNotice(null);
+    try {
+      const created = await addCategory(newCategoryName);
+      setNewCategoryName('');
+      setCategoryNotice({
+        type: 'success',
+        text: `Categoria "${created.label}" aggiunta e salvata su MongoDB.`,
+      });
+      setTimeout(() => setCategoryNotice(null), 4000);
+    } catch (err: any) {
+      setCategoryNotice({
+        type: 'error',
+        text: err?.message || 'Errore durante la creazione della categoria.',
+      });
+    } finally {
+      setIsSavingCategory(false);
+    }
+  };
+
+  const handleStartRenameCategory = (id: string, currentLabel: string) => {
+    setEditingCategoryId(id);
+    setEditingCategoryLabel(currentLabel);
+    setCategoryNotice(null);
+  };
+
+  const handleSaveRenameCategory = async (id: string) => {
+    if (!editingCategoryLabel.trim()) return;
+    setIsSavingCategory(true);
+    setCategoryNotice(null);
+    try {
+      await renameCategory(id, editingCategoryLabel);
+      setEditingCategoryId(null);
+      setEditingCategoryLabel('');
+      setCategoryNotice({
+        type: 'success',
+        text: 'Nome categoria aggiornato su MongoDB e visibile subito nel negozio!',
+      });
+      setTimeout(() => setCategoryNotice(null), 4000);
+    } catch (err: any) {
+      setCategoryNotice({
+        type: 'error',
+        text: err?.message || 'Errore durante la modifica della categoria.',
+      });
+    } finally {
+      setIsSavingCategory(false);
+    }
+  };
+
+  const handleDeleteCategory = async (id: string, label: string) => {
+    const linkedCount = products.filter((p) => p.category === id).length;
+    const msg =
+      linkedCount > 0
+        ? `La categoria "${label}" contiene ${linkedCount} articoli. Rimuovendola, gli articoli resteranno visibili sotto "Tutti" e potranno essere riassegnati. Confermi?`
+        : `Sei sicuro di voler rimuovere la categoria "${label}"?`;
+
+    if (!window.confirm(msg)) return;
+
+    setIsSavingCategory(true);
+    setCategoryNotice(null);
+    try {
+      await deleteCategory(id);
+      if (filterType === id) {
+        setFilterType('all');
+      }
+      setCategoryNotice({
+        type: 'success',
+        text: `Categoria "${label}" rimossa definitivamente da MongoDB.`,
+      });
+      setTimeout(() => setCategoryNotice(null), 4000);
+    } catch (err: any) {
+      setCategoryNotice({
+        type: 'error',
+        text: err?.message || 'Errore durante la rimozione della categoria.',
+      });
+    } finally {
+      setIsSavingCategory(false);
     }
   };
 
@@ -475,6 +574,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
           </button>
 
           <button
+            onClick={() => setActiveTab('categories')}
+            className={`pb-3 px-2 border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${
+              activeTab === 'categories'
+                ? 'border-botanical-950 text-botanical-950 font-bold'
+                : 'border-transparent text-stone-500 hover:text-stone-800'
+            }`}
+          >
+            <Tag className="w-4 h-4" />
+            <span>Categorie ({categories.length})</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('orders')}
             className={`pb-3 px-2 border-b-2 transition-all flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === 'orders'
@@ -664,46 +775,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
               >
                 In Offerta 🔥 ({stats.inPromo})
               </button>
-              <button
-                onClick={() => setFilterType('bouquet')}
-                className={`px-3 py-1.5 rounded-full font-bold uppercase text-[11px] transition-all ${
-                  filterType === 'bouquet'
-                    ? 'bg-botanical-950 text-white'
-                    : 'bg-white border border-stone-300 text-stone-600 hover:bg-stone-50'
-                }`}
-              >
-                Bouquet
-              </button>
-              <button
-                onClick={() => setFilterType('piante')}
-                className={`px-3 py-1.5 rounded-full font-bold uppercase text-[11px] transition-all ${
-                  filterType === 'piante'
-                    ? 'bg-botanical-950 text-white'
-                    : 'bg-white border border-stone-300 text-stone-600 hover:bg-stone-50'
-                }`}
-              >
-                Piante & Vasi
-              </button>
-              <button
-                onClick={() => setFilterType('composizioni')}
-                className={`px-3 py-1.5 rounded-full font-bold uppercase text-[11px] transition-all ${
-                  filterType === 'composizioni'
-                    ? 'bg-botanical-950 text-white'
-                    : 'bg-white border border-stone-300 text-stone-600 hover:bg-stone-50'
-                }`}
-              >
-                Composizioni
-              </button>
-              <button
-                onClick={() => setFilterType('funebre')}
-                className={`px-3 py-1.5 rounded-full font-bold uppercase text-[11px] transition-all ${
-                  filterType === 'funebre'
-                    ? 'bg-botanical-950 text-white'
-                    : 'bg-white border border-stone-300 text-stone-600 hover:bg-stone-50'
-                }`}
-              >
-                Arte Funebre
-              </button>
+              {categories.map((cat) => {
+                const count = products.filter((p) => p.category === cat.id).length;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => setFilterType(cat.id)}
+                    className={`px-3 py-1.5 rounded-full font-bold uppercase text-[11px] transition-all ${
+                      filterType === cat.id
+                        ? 'bg-botanical-950 text-white'
+                        : 'bg-white border border-stone-300 text-stone-600 hover:bg-stone-50'
+                    }`}
+                  >
+                    {cat.label} ({count})
+                  </button>
+                );
+              })}
             </div>
 
             {/* Products Table (Desktop) / Cards (Mobile) */}
@@ -744,7 +831,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
                           </td>
 
                           <td className="py-3 px-4 uppercase text-[11px] font-semibold text-stone-600">
-                            {p.category}
+                            {getCategoryLabel(p.category)}
                           </td>
 
                           <td className="py-3 px-4">
@@ -834,7 +921,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
                         />
                         <div className="flex-1 min-w-0">
                           <span className="text-[10px] uppercase font-bold text-clay">
-                            {p.category} • {p.badge}
+                            {getCategoryLabel(p.category)} • {p.badge}
                           </span>
                           <h4 className="font-serif text-lg font-bold text-botanical-950 leading-tight">
                             {p.name}
@@ -899,6 +986,150 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToStore }) => {
 
             </div>
 
+          </div>
+        )}
+
+        {/* ===================================================================
+            TAB: GESTIONE CATEGORIE (Rinomina, Aggiungi, Elimina)
+            =================================================================== */}
+        {activeTab === 'categories' && (
+          <div className="bg-white rounded-2xl border border-stone-200 p-6 sm:p-8 shadow-sm max-w-3xl space-y-6">
+            <div>
+              <span className="text-[10px] uppercase font-bold tracking-[0.25em] text-clay">
+                Struttura Catalogo Negozio
+              </span>
+              <h3 className="font-serif text-3xl font-bold text-botanical-950 mt-1">
+                Gestione Categorie
+              </h3>
+              <p className="text-xs text-stone-500 mt-1">
+                Aggiungi nuove categorie, rinomina quelle esistenti o rimuovi quelle non più necessarie. Tutte le modifiche sono salvate su MongoDB e aggiornate subito sul sito.
+              </p>
+            </div>
+
+            {categoryNotice && (
+              <div
+                className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${
+                  categoryNotice.type === 'success'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                }`}
+              >
+                {categoryNotice.type === 'success' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                )}
+                <span>{categoryNotice.text}</span>
+              </div>
+            )}
+
+            {/* Add Category Form */}
+            <form onSubmit={handleAddCategory} className="flex flex-col sm:flex-row gap-3 text-xs">
+              <input
+                type="text"
+                required
+                value={newCategoryName}
+                onChange={(e) => setNewCategoryName(e.target.value)}
+                placeholder="Nome nuova categoria (es. Rose Stabilizzate, Matrimoni...)"
+                className="flex-1 px-4 py-3 rounded-xl border border-stone-300 bg-cream text-stone-800 focus:outline-none focus:ring-2 focus:ring-botanical-900 font-medium"
+              />
+              <button
+                type="submit"
+                disabled={isSavingCategory || !newCategoryName.trim()}
+                className="px-6 py-3 rounded-xl bg-botanical-950 hover:bg-clay text-white font-bold uppercase tracking-wider transition-all shadow-md flex items-center justify-center gap-2 shrink-0 disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Aggiungi Categoria</span>
+              </button>
+            </form>
+
+            {/* Existing Categories List */}
+            <div className="divide-y divide-stone-200 border border-stone-200 rounded-2xl overflow-hidden">
+              {categories.map((cat) => {
+                const count = products.filter((p) => p.category === cat.id).length;
+                const isEditing = editingCategoryId === cat.id;
+
+                return (
+                  <div
+                    key={cat.id}
+                    className="p-4 bg-white hover:bg-cream/40 transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    {isEditing ? (
+                      <div className="flex flex-1 items-center gap-2">
+                        <input
+                          type="text"
+                          value={editingCategoryLabel}
+                          onChange={(e) => setEditingCategoryLabel(e.target.value)}
+                          autoFocus
+                          className="flex-1 px-3.5 py-2 rounded-xl border border-botanical-600 bg-cream text-sm font-semibold text-botanical-950 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={isSavingCategory || !editingCategoryLabel.trim()}
+                          onClick={() => handleSaveRenameCategory(cat.id)}
+                          className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1 disabled:opacity-50"
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Salva</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingCategoryId(null);
+                            setEditingCategoryLabel('');
+                          }}
+                          className="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-600"
+                          title="Annulla"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="flex items-center gap-3">
+                          <span className="w-9 h-9 rounded-xl bg-botanical-50 text-botanical-900 flex items-center justify-center shrink-0">
+                            <Tag className="w-4 h-4 text-clay" />
+                          </span>
+                          <div>
+                            <p className="font-serif text-lg font-bold text-botanical-950 leading-tight">
+                              {cat.label}
+                            </p>
+                            <p className="text-[11px] text-stone-500">
+                              {count} {count === 1 ? 'articolo presente' : 'articoli presenti'}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 self-end sm:self-auto">
+                          <button
+                            type="button"
+                            onClick={() => handleStartRenameCategory(cat.id, cat.label)}
+                            className="px-3 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-botanical-950 text-xs font-bold flex items-center gap-1.5 transition-colors"
+                          >
+                            <Edit2 className="w-3.5 h-3.5" />
+                            <span>Rinomina</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSavingCategory || categories.length <= 1}
+                            onClick={() => handleDeleteCategory(cat.id, cat.label)}
+                            className="px-3 py-2 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-40"
+                            title={
+                              categories.length <= 1
+                                ? 'Deve rimanere almeno una categoria'
+                                : 'Elimina categoria'
+                            }
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Elimina</span>
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         )}
 

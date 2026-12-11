@@ -4,6 +4,8 @@ import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 
 @Document(collection = "settings")
 public class StoreSettings {
@@ -19,10 +21,40 @@ public class StoreSettings {
     private double standardDeliveryFee = 5.0;
     private boolean catalogInitialized = false;
 
+    // Dynamic Catalog Categories managed from Admin
+    private List<CategoryItem> categories = defaultCategories();
+
     // Dynamic Announcement Bar
     private Announcement announcement = new Announcement();
 
     private Instant updatedAt = Instant.now();
+
+    public static class CategoryItem {
+        private String id;
+        private String label;
+
+        public CategoryItem() {}
+
+        public CategoryItem(String id, String label) {
+            this.id = id;
+            this.label = label;
+        }
+
+        public String getId() { return id; }
+        public void setId(String id) { this.id = id; }
+
+        public String getLabel() { return label; }
+        public void setLabel(String label) { this.label = label; }
+    }
+
+    public static List<CategoryItem> defaultCategories() {
+        List<CategoryItem> defaults = new ArrayList<>();
+        defaults.add(new CategoryItem("bouquet", "Bouquet Freschi"));
+        defaults.add(new CategoryItem("piante", "Piante & Vasi"));
+        defaults.add(new CategoryItem("composizioni", "Composizioni"));
+        defaults.add(new CategoryItem("funebre", "Omaggi Funebri"));
+        return defaults;
+    }
 
     public static class Announcement {
         private String badge = "VELORA:";
@@ -87,6 +119,9 @@ public class StoreSettings {
 
     public Announcement getAnnouncement() { return announcement; }
     public void setAnnouncement(Announcement announcement) { this.announcement = announcement; }
+
+    public List<CategoryItem> getCategories() { return categories; }
+    public void setCategories(List<CategoryItem> categories) { this.categories = categories; }
 
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }

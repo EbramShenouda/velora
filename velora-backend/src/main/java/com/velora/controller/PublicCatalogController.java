@@ -62,6 +62,9 @@ public class PublicCatalogController {
     public ResponseEntity<StoreSettings> getStoreSettings() {
         StoreSettings settings = settingsRepository.findById("store_config")
                 .orElseGet(() -> settingsRepository.save(new StoreSettings()));
+        if (settings.getCategories() == null) {
+            settings.setCategories(StoreSettings.defaultCategories());
+        }
         return ResponseEntity.ok(settings);
     }
 

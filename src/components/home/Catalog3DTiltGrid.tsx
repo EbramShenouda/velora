@@ -1,24 +1,46 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useCatalog } from '../../context/CatalogContext';
 import { useCart } from '../../context/CartContext';
 import { CategoryId, Product } from '../../types/catalog';
 import { siteConfig } from '../../config/siteConfig';
 import { getOptimizedImageUrl } from '../../services/cloudinaryService';
-import { Flame, CheckCircle, AlertCircle, ShoppingBag, RefreshCw } from 'lucide-react';
+import { Flame, CheckCircle, AlertCircle, ShoppingBag, RefreshCw, ChevronDown, ChevronUp } from 'lucide-react';
 import { BotanicalSpinner } from '../layout/BotanicalSpinner';
 
+const INITIAL_VISIBLE_COUNT = 5;
+
 export const Catalog3DTiltGrid: React.FC = () => {
-  const { products, allProducts, isLoading, catalogError, refreshCatalog, activeCategory, filterByCategory } = useCatalog();
+  const {
+    products,
+    allProducts,
+    categories: dynamicCategories,
+    isLoading,
+    catalogError,
+    refreshCatalog,
+    activeCategory,
+    filterByCategory,
+  } = useCatalog();
   const { addToCart } = useCart();
+  const [visibleCount, setVisibleCount] = useState<number>(INITIAL_VISIBLE_COUNT);
+
+  // Reset pagination whenever the user switches category
+  useEffect(() => {
+    setVisibleCount(INITIAL_VISIBLE_COUNT);
+  }, [activeCategory]);
+
+  const promoCount = allProducts.filter((p) => p.isPromo).length;
 
   const categories: { id: CategoryId; label: string; icon?: string }[] = [
     { id: 'all', label: `Tutti (${allProducts.length})` },
-    { id: 'bouquet', label: 'Bouquet Freschi' },
-    { id: 'piante', label: 'Piante & Vasi' },
-    { id: 'composizioni', label: 'Composizioni' },
-    { id: 'funebre', label: 'Omaggi Funebri' },
-    { id: 'promo', label: 'In Offerta 🔥' },
+    ...dynamicCategories.map((cat) => ({
+      id: cat.id,
+      label: `${cat.label} (${allProducts.filter((p) => p.category === cat.id).length})`,
+    })),
+    { id: 'promo', label: `In Offerta 🔥 (${promoCount})` },
   ];
+
+  const visibleProducts = products.slice(0, visibleCount);
+  const remainingCount = Math.max(0, products.length - visibleProducts.length);
 
   return (
     <section id="catalogo-3d" className="relative z-10 py-24 section-glass-light border-y border-stone-200/80">
@@ -92,11 +114,45 @@ export const Catalog3DTiltGrid: React.FC = () => {
 
         {/* 3D Tilt Cards Grid */}
         {!isLoading && !catalogError && products.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10">
-            {products.map((product) => (
-              <TiltCard key={product.id} product={product} onAddToCart={() => addToCart(product)} />
-            ))}
-          </div>
+          <>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10">
+              {visibleProducts.map((product) => (
+                <TiltCard key={product.id} product={product} onAddToCart={() => addToCart(product)} />
+              ))}
+            </div>
+
+            {products.length > INITIAL_VISIBLE_COUNT && (
+              <div className="mt-12 flex flex-col items-center gap-3 text-center">
+                <p className="text-xs font-medium text-stone-500">
+                  Visualizzati <strong>{visibleProducts.length}</strong> di{' '}
+                  <strong>{products.length}</strong> articoli in questa categoria
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  {remainingCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((prev) => prev + INITIAL_VISIBLE_COUNT)}
+                      className="px-7 py-3.5 rounded-full bg-botanical-950 hover:bg-clay text-white text-xs font-bold uppercase tracking-wider shadow-lg transition-all active:scale-95 flex items-center gap-2"
+                    >
+                      <span>Mostra altri ({remainingCount} rimanenti)</span>
+                      <ChevronDown className="w-4 h-4" />
+                    </button>
+                  )}
+
+                  {visibleCount > INITIAL_VISIBLE_COUNT && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount(INITIAL_VISIBLE_COUNT)}
+                      className="px-6 py-3.5 rounded-full bg-white hover:bg-stone-100 text-botanical-950 border border-stone-300 text-xs font-bold uppercase tracking-wider shadow-sm transition-all active:scale-95 flex items-center gap-2"
+                    >
+                      <span>Mostra meno</span>
+                      <ChevronUp className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {!isLoading && !catalogError && products.length === 0 && (
